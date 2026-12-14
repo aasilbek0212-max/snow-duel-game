@@ -9,6 +9,7 @@ const { WebSocketServer } = require('ws');
 const { checkInitData, signInitData, groupSig } = require('./auth');
 const { makeStore } = require('./store');
 const { lang, tx } = require('./texts');
+const { makeUsers, makeReminders } = require('./users');
 const DAILY = require('./daily.js');
 
 const env = process.env;
@@ -22,6 +23,10 @@ const WEBHOOK_SECRET = env.WEBHOOK_SECRET || (BOT_TOKEN ? crypto.createHash('sha
 const ALLOWED_ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const WEB_DIR = __dirname;
 const store = makeStore(env);
+const OWNERS = new Set((env.OWNER_ID || '').split(/[\s,]+/).filter(Boolean));
+const users = makeUsers(store, { tzOffset: env.REMIND_TZ_OFFSET });
+const REMIND_HOUR = Math.max(0, Math.min(23, parseInt(env.REMIND_HOUR || '18', 10) || 18));
+const REMINDERS_ON = env.REMINDERS !== 'off';
 
 if (!BOT_TOKEN && !DEV_NO_AUTH) console.warn('[setup] BOT_TOKEN is not set. The game page works, but the bot and online duels are off.');
 if (DEV_NO_AUTH) console.warn('[setup] DEV_NO_AUTH=1: anyone can join duels without Telegram. Use this only on your own computer.');
@@ -146,6 +151,7 @@ async function finishDuel(room, W, L, a, b) {
   const wn = W.nick || W.user.name || '?', ln = L.nick || L.user.name || '?';
   const kb = { inline_keyboard: [[{ text: tx(lang(W.user.lang)).rematch, url: appLink('r_' + makeCode()) }]] };
   const real = W.user.real && L.user.real;
+  if (real) users.rival({ id: W.user.id, nick: wn }, { id: L.user.id, nick: ln });
   if (room.group && real) {
     await groupAdd(room.group, W, L);
     const T = tx(groupByCode.get(room.code) ? groupByCode.get(room.code).lang : lang(W.user.lang));
@@ -178,10 +184,31 @@ function dailyArticle(l) {
     reply_markup: { inline_keyboard: [[{ text: T.play, url: appLink('daily') }]] }
   };
 }
+/* ---------- daily reminders and the owner's numbers ---------- */
+function liveStats() {
+  let duels = 0; for (const r of rooms.values()) if (r.players.length >= 2) duels++;
+  return users.counts({ duels, store: store.kind });
+}
+function buildReminder(u, day, n) {
+  const l = lang(u.l), T = tx(l);
+  const d = new Date(day + 'T00:00:00Z'), idx = n != null ? n : Math.floor(d.getTime() / 86400e3);
+  const ny = new Date(Date.UTC(d.getUTCFullYear() + 1, 0, 1)), left = Math.round((ny - d) / 86400e3);
+  const play = WEBAPP_URL ? p => ({ text: T.play, web_app: { url: WEBAPP_URL + (p ? '/?p=' + encodeURIComponent(p) : '/') } }) : p => ({ text: T.play, url: appLink(p || '') });
+  const offRow = [{ text: T.remOff, callback_data: 'rem:off' }];
+  let text, rows;
+  const kind = d.getUTCMonth() === 0 && d.getUTCDate() === 1 ? 'ny' : ['daily', 'rival', 'items', 'count'][((idx % 4) + 4) % 4];
+  if (kind === 'ny') { text = T.remNewYear; rows = [[play('')]]; }
+  else if (kind === 'rival' && u.rv && u.rv.n) { text = T.remRival(u.rv.n); rows = [[{ text: T.remFriend, switch_inline_query: '' }], [play('')]]; }
+  else if (kind === 'items') { text = T.remItems; rows = [[play('')]]; }
+  else if (kind === 'count' && d.getUTCMonth() === 11 && left > 1 && left <= 31) { text = T.remCount(left); rows = [[play('')], [{ text: T.remFriend, switch_inline_query: '' }]]; }
+  else { const dc = DAILY.pick(), dt = DAILY.text(dc, l); text = T.remDaily(dt.title, dt.mod, dt.goal); rows = [[play('daily')]]; }
+  rows.push(offRow);
+  return { text, extra: { reply_markup: { inline_keyboard: rows } } };
+}
 async function startBot() {
   if (!BOT_TOKEN) return;
   const { Bot, webhookCallback } = require('grammy');
-  bot = new Bot(BOT_TOKEN);
+  bot = new Bot(BOT_TOKEN, env.TELEGRAM_API_ROOT ? { client: { apiRoot: env.TELEGRAM_API_ROOT } } : undefined); // the API root is only changed by tests
   const me = await bot.api.getMe(); BOT_USERNAME = me.username;
   console.log('[bot] signed in as @' + BOT_USERNAME);
   const L = ctx => lang(ctx.from && ctx.from.language_code);
@@ -192,6 +219,32 @@ async function startBot() {
       : [{ text: T.play, url: appLink(param || '') }];
     return { inline_keyboard: [row, [{ text: T.challenge, switch_inline_query: '' }, { text: T.daily, url: appLink('daily') }]] };
   };
+  bot.use((ctx, next) => { if (ctx.from && !ctx.from.is_bot) users.touch(ctx.from, { dm: !!(ctx.chat && ctx.chat.type === 'private') }); return next(); });
+  const isOwner = ctx => !!ctx.from && OWNERS.has(String(ctx.from.id));
+  bot.command('stop', ctx => { if (ctx.chat.type !== 'private') return; users.setOff(ctx.from.id, true); return ctx.reply(tx(L(ctx)).offDone); });
+  bot.command('reminders', ctx => { if (ctx.chat.type !== 'private') return; users.setOff(ctx.from.id, false); return ctx.reply(tx(L(ctx)).onDone); });
+  bot.command('myid', ctx => ctx.reply(tx(L(ctx)).myId(ctx.from.id)));
+  bot.command('stats', ctx => {
+    if (!isOwner(ctx)) return ctx.reply(tx(L(ctx)).ownerOnly);
+    return ctx.reply(tx(L(ctx)).stats(liveStats()));
+  });
+  bot.command('remindtest', async ctx => {
+    if (!isOwner(ctx) || ctx.chat.type !== 'private') return ctx.reply(tx(L(ctx)).ownerOnly);
+    const u = users.get(ctx.from.id) || { l: L(ctx) };
+    await ctx.reply(tx(L(ctx)).remTest);
+    const m = buildReminder(u, users.dayKey(), (Date.now() / 86400e3 | 0) + (+String(ctx.match || '0') || 0));
+    return ctx.reply(m.text, m.extra);
+  });
+  bot.callbackQuery(/^rem:(on|off)$/, async ctx => {
+    const off = ctx.match[1] === 'off', T = tx(L(ctx));
+    users.setOff(ctx.from.id, off);
+    await ctx.answerCallbackQuery({ text: off ? T.offDone : T.onDone }).catch(() => {});
+    const kb = ctx.callbackQuery.message && ctx.callbackQuery.message.reply_markup;
+    if (kb && kb.inline_keyboard) {
+      const rows = kb.inline_keyboard.map(r => r.map(b => b.callback_data && /^rem:/.test(b.callback_data) ? { text: off ? T.remOn : T.remOff, callback_data: off ? 'rem:on' : 'rem:off' } : b));
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: rows } }).catch(() => {});
+    }
+  });
   bot.command('start', ctx => { const p = String(ctx.match || '').slice(0, 64); return ctx.reply(tx(L(ctx)).hello(ctx.from.first_name || ''), { reply_markup: playKb(ctx, /^[A-Za-z0-9_-]+$/.test(p) ? p : '') }); });
   bot.command('play', ctx => ctx.reply('❄️ Snow Duel', { reply_markup: playKb(ctx) }));
   bot.command('help', ctx => ctx.reply(tx(L(ctx)).help.replace('{bot}', BOT_USERNAME)));
@@ -221,6 +274,12 @@ async function startBot() {
     if (m && r.inline_message_id) { inlineByCode.set(m[1], { id: r.inline_message_id, at: Date.now() }); const room = rooms.get(m[1]); if (room) room.inline = r.inline_message_id; }
   });
   bot.catch(e => console.warn('[bot]', e.message));
+  if (REMINDERS_ON) {
+    const rem = makeReminders({ users, store, hour: REMIND_HOUR, send: (id, m) => bot.api.sendMessage(id, m.text, m.extra), build: (u, day) => buildReminder(u, day) });
+    const tick = () => rem.runIfDue().catch(e => console.warn('[remind]', e.message));
+    setTimeout(tick, 60e3).unref(); setInterval(tick, 10 * 60e3).unref();
+    console.log(`[remind] daily reminders after ${REMIND_HOUR}:00 (time zone UTC+${+(env.REMIND_TZ_OFFSET || 5)})`);
+  }
   const cmds = l => { const T = tx(l); return [{ command: 'play', description: T.play.replace(/^\S+\s/, '') }, { command: 'duel', description: T.challenge.replace(/^\S+\s/, '') }, { command: 'daily', description: T.daily.replace(/^\S+\s/, '') }, { command: 'top', description: '🏆' }, { command: 'help', description: '?' }]; };
   await bot.api.setMyCommands(cmds('uz')).catch(() => {});
   await bot.api.setMyCommands(cmds('en'), { language_code: 'en' }).catch(() => {});
@@ -260,6 +319,7 @@ async function api(req, res, p) {
   if (req.method !== 'POST') return json(res, 405, { error: 'post' });
   let body; try { body = JSON.parse((await readBody(req, 3_000_000)).toString('utf8')); } catch (e) { return json(res, 400, { error: 'body' }); }
   const u = auth(body && body.initData); if (!u) return json(res, 401, { error: 'auth' });
+  if (p === '/api/seen') { if (u.real) users.touch(u, { ping: true, played: !!body.played }); return json(res, 200, { ok: true }); }
   if (p === '/api/story') {
     const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.img || '')); if (!m) return json(res, 400, { error: 'img' });
     const buf = Buffer.from(m[2], 'base64');
@@ -326,6 +386,7 @@ wss.on('connection', (ws, req) => {
       if (!u) { send(c, { t: 'err', e: 'auth' }); return ws.close(4001, 'auth'); }
       if (!u.real) u.id = 'dev-' + c.peer;
       c.user = u; c.nick = cleanName(m.nick) || cleanName(u.name) || '?'; clearTimeout(authTimer);
+      if (u.real) users.touch(u, { ping: true });
       return send(c, { t: 'hi', peer: c.peer, name: c.user.name, bot: BOT_USERNAME, app: APP_SHORT_NAME });
     }
     if (!c.user) return;
@@ -351,10 +412,11 @@ const beat = setInterval(() => {
 wss.on('connection', ws => ws.on('pong', () => { ws._sdDead = false; }));
 beat.unref();
 
+users.load().then(() => console.log(`[users] ${users.size()} players on record`));
 server.listen(PORT, () => {
   console.log(`[web] Snow Duel is running on port ${PORT}` + (PUBLIC_URL ? ` (${PUBLIC_URL})` : ''));
   (env.SKIP_BOT === '1' ? Promise.resolve() : startBot()).catch(e => console.error('[bot] could not start:', e.message, '\nCheck BOT_TOKEN in your settings.'));
 });
-function shutdown() { try { store.flush(); } catch (e) {} process.exit(0); }
+function shutdown() { const end = () => { try { store.flush(); } catch (e) {} process.exit(0); }; Promise.race([users.flush(), new Promise(r => setTimeout(r, 3000))]).then(end, end); }
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
-module.exports = { server, rooms, signInitData };
+module.exports = { server, rooms, signInitData, users, buildReminder, liveStats };

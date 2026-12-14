@@ -590,6 +590,34 @@ for (const l of ['uz', 'en', 'ru']) {
   T.winner = n => n === me ? mine[0] : w(n);
   if (typeof r === 'function') T.roundWin = n => n === me ? mine[1] : r(n);
 }
+/* ---------- friendly banter in speech bubbles (kind teasing only) ---------- */
+Object.assign(TX.uz, {
+  laughs: ['Ha-ha-ha!', 'Xi-xi, tegdi!', 'Qochib qutulolmaysan!', 'Qor yoqdimi?', 'Voy-voy, sovuqmi?', 'Yana bittasi keldi!', 'Ana zarba!', 'Hi-hi, muzqaymoq bo‘lding!'],
+  laughHead: ['Ha-ha, qalpoqqa tegdi!', 'To‘ppa-to‘g‘ri boshga!', 'Xi-xi, burning oqardi!'],
+  laughCombo: ['Ketma-ket, ha-ha!', 'To‘xtatib bo‘lmaydi!', 'Bugun mening kunim!'],
+  ouch: ['Voy!', 'Uf, sovuq!', 'Hali ko‘rasan!', 'Shoshma-shoshma!', 'Sabzim-ey!', 'Mayli, mayli!', 'Omadli zarba!'],
+  nope: ['Ha-ha, to‘sib qo‘ydim!', 'Qalqonim bor!'],
+  koWin: ['Yaxshi o‘yin! Ha-ha!', 'Qor qiroli menman!', 'Yangi yil bilan!'],
+  koLose: ['Keyingi safar!', 'Qayta o‘ynaymiz!', 'Uf, erib ketdim...']
+});
+Object.assign(TX.en, {
+  laughs: ['Ha-ha-ha!', 'Hee-hee, gotcha!', 'Too slow!', 'Snow in your ears!', 'Brrr, chilly?', 'Another one coming!', 'Bullseye!', 'Hee-hee, snow cone!'],
+  laughHead: ['Ha-ha, right on the hat!', 'Bonk! Ha-ha!', 'Hee-hee, white nose!'],
+  laughCombo: ['On a roll, ha-ha!', 'Can’t stop me!', 'My lucky day!'],
+  ouch: ['Ouch!', 'Brrr, cold!', 'Just you wait!', 'Hey, hey!', 'My carrot!', 'Okay, okay!', 'Lucky shot!'],
+  nope: ['Ha-ha, blocked!', 'Shield up!'],
+  koWin: ['Good game! Ha-ha!', 'Snow champion!', 'Happy New Year!'],
+  koLose: ['Next time!', 'Rematch?', 'I’m melting...']
+});
+Object.assign(TX.ru, {
+  laughs: ['Ха-ха-ха!', 'Хи-хи, попал!', 'Не успел!', 'Снег за шиворот!', 'Бррр, холодно?', 'Лови ещё!', 'В яблочко!', 'Хи-хи, снеговичок!'],
+  laughHead: ['Ха-ха, прямо в шапку!', 'Бамс! Ха-ха!', 'Хи-хи, белый нос!'],
+  laughCombo: ['Серия, ха-ха!', 'Меня не остановить!', 'Мой день!'],
+  ouch: ['Ой!', 'Бррр, холодно!', 'Ну погоди!', 'Эй-эй!', 'Моя морковка!', 'Ладно-ладно!', 'Повезло тебе!'],
+  nope: ['Ха-ха, не пробил!', 'Щит на месте!'],
+  koWin: ['Хорошая игра! Ха-ха!', 'Снежный чемпион!', 'С Новым годом!'],
+  koLose: ['В следующий раз!', 'Реванш?', 'Я таю...']
+});
 
 /* ---------- drawing: faces, hats, snowmen, arena ---------- */
 const TAU = Math.PI * 2;
@@ -606,47 +634,85 @@ function circ(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, TAU); }
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
 /* A cartoon face drawn inside a head of radius r. expr: 0 normal, 1 hit, 2 duck/worried, 3 happy, 4 frozen */
-function drawFace(g, x, y, r, face, dir, expr, blink) {
-  const ex = r * 0.34, ey = -r * 0.12, look = dir * r * 0.1;
-  g.save(); g.translate(x + look, y);
-  const ink = '#151a33';
-  // eyes
-  g.fillStyle = ink; g.strokeStyle = ink; g.lineCap = 'round'; g.lineWidth = r * 0.09;
+function drawFace(g, x, y, r, face, dir, expr, blink, lx, ly) {
+  // expr: 0 calm, 1 hit, 2 worried, 3 happy, 4 frozen, 5 focused (aiming)
+  lx = clamp(lx == null ? dir * .5 : lx, -1, 1); ly = clamp(ly || 0, -1, 1);
+  const ex = r * 0.33, ey = -r * 0.13;
+  g.save(); g.translate(x + dir * r * .06, y);
+  const ink = '#151a33', lid = '#e9f0ff';
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  // rosy cheeks first, so the eyes sit on top
+  if (face !== 1 || expr === 3) {
+    const ca = expr === 3 ? .55 : face === 2 ? .5 : .26;
+    for (const s of [-1, 1]) { const cg = g.createRadialGradient(s * (ex + r * .1), r * .16, 0, s * (ex + r * .1), r * .16, r * .17); cg.addColorStop(0, `rgba(255,95,125,${ca})`); cg.addColorStop(1, 'rgba(255,95,125,0)'); g.fillStyle = cg; circ(g, s * (ex + r * .1), r * .16, r * .17); g.fill(); }
+  }
   const eye = (sx) => {
     const cx = sx * ex, cy = ey;
-    if (expr === 1) { g.beginPath(); g.moveTo(cx - r * .11, cy - r * .11); g.lineTo(cx + r * .11, cy + r * .11); g.moveTo(cx + r * .11, cy - r * .11); g.lineTo(cx - r * .11, cy + r * .11); g.stroke(); return; }
-    if (expr === 3) { g.beginPath(); g.arc(cx, cy + r * .05, r * .12, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); return; }
-    if (blink || face === 5) { g.beginPath(); g.moveTo(cx - r * .12, cy); g.quadraticCurveTo(cx, cy + r * .07, cx + r * .12, cy); g.stroke(); return; }
-    circ(g, cx, cy, r * (expr === 2 ? .13 : .1)); g.fill();
-    g.fillStyle = '#fff'; circ(g, cx + r * .03, cy - r * .04, r * .035); g.fill(); g.fillStyle = ink;
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = r * .075;
+    if (expr === 1) { // squeezed shut: > <
+      g.beginPath(); g.moveTo(cx - sx * r * .12, cy - r * .1); g.lineTo(cx + sx * r * .08, cy); g.lineTo(cx - sx * r * .12, cy + r * .1); g.stroke(); return;
+    }
+    if (expr === 3) { g.beginPath(); g.arc(cx, cy + r * .06, r * .12, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); return; }
+    if (face === 5 && expr !== 4) { g.beginPath(); g.moveTo(cx - r * .12, cy); g.quadraticCurveTo(cx, cy + r * .08, cx + r * .12, cy); g.stroke(); return; }
+    const ew = r * .15, eh = r * (expr === 4 ? .21 : .19);
+    // white of the eye
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(cx, cy, ew, eh, 0, 0, TAU); g.fill();
+    g.lineWidth = r * .035; g.strokeStyle = 'rgba(21,26,51,.85)'; g.stroke();
+    // pupil follows what the snowman is looking at
+    const pr = r * (expr === 4 ? .06 : expr === 2 ? .105 : .095);
+    const px = cx + lx * ew * .45, py = cy + ly * eh * .4;
+    g.save(); g.beginPath(); g.ellipse(cx, cy, ew, eh, 0, 0, TAU); g.clip();
+    g.fillStyle = ink; circ(g, px, py, pr); g.fill();
+    g.fillStyle = '#fff'; circ(g, px - pr * .35, py - pr * .4, pr * .38); g.fill(); circ(g, px + pr * .35, py + pr * .35, pr * .16); g.fill();
+    // eyelids: blink, or a determined half lid while aiming
+    const shut = blink > 0 ? 1 : expr === 5 ? .38 : expr === 2 ? .12 : 0;
+    if (shut > 0) {
+      g.fillStyle = lid; g.fillRect(cx - ew - 2, cy - eh - 2, ew * 2 + 4, (eh * 2 + 2) * shut + (shut >= 1 ? 4 : 0));
+      g.strokeStyle = ink; g.lineWidth = r * .05;
+      const ly2 = cy - eh + eh * 2 * Math.min(.96, shut);
+      g.beginPath(); if (expr === 5) { g.moveTo(cx - ew, ly2 + sx * r * .05); g.lineTo(cx + ew, ly2 - sx * r * .05); } else { g.moveTo(cx - ew, ly2); g.lineTo(cx + ew, ly2); } g.stroke();
+    }
+    g.restore();
   };
-  if (face === 1 && expr !== 1) {
+  if (face === 1 && expr !== 1 && expr !== 3) {
     // sunglasses
     g.fillStyle = '#10132a'; rrect(g, -ex - r * .22, ey - r * .14, r * .44, r * .26, r * .1); g.fill(); rrect(g, ex - r * .22, ey - r * .14, r * .44, r * .26, r * .1); g.fill();
     g.fillRect(-ex + r * .2, ey - r * .08, ex * 2 - r * .4, r * .06);
     g.fillStyle = 'rgba(120,200,255,.55)'; g.fillRect(-ex - r * .14, ey - r * .1, r * .12, r * .05); g.fillRect(ex - r * .14, ey - r * .1, r * .12, r * .05);
   } else { eye(-1); eye(1); }
-  // brows when worried / angry for face 4
-  if (expr === 2 || face === 4) {
-    g.lineWidth = r * .07; g.beginPath();
-    const k = expr === 2 ? -1 : 1;
-    g.moveTo(-ex - r * .14, ey - r * .26 + k * r * .04); g.lineTo(-ex + r * .12, ey - r * .26 - k * r * .04);
-    g.moveTo(ex + r * .14, ey - r * .26 + k * r * .04); g.lineTo(ex - r * .12, ey - r * .26 - k * r * .04); g.stroke();
+  // eyebrows carry most of the feeling
+  if (face !== 1 || expr === 1 || expr === 3) {
+    g.strokeStyle = face === 3 ? '#3a2416' : ink; g.lineWidth = r * (face === 3 || face === 4 ? .085 : .065);
+    // inner end height (negative = up), outer end height
+    const shape = { 0: [-.02, .02], 1: [.06, -.03], 2: [-.1, .04], 3: [-.06, -.06], 4: [-.02, .0], 5: [.07, -.04] }[expr] || [0, 0];
+    const angry = face === 4 && expr === 0 ? [.06, -.04] : shape;
+    const by = ey - r * (expr === 4 ? .33 : .3);
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(s * (ex - r * .13), by + angry[0] * r);
+      g.quadraticCurveTo(s * ex, by - r * .05 + (angry[0] + angry[1]) * r * .5, s * (ex + r * .14), by + angry[1] * r);
+      g.stroke();
+    }
   }
-  // cheeks
-  if (face === 2 || expr === 3) { g.fillStyle = 'rgba(255,95,120,.45)'; circ(g, -ex - r * .1, r * .14, r * .13); g.fill(); circ(g, ex + r * .1, r * .14, r * .13); g.fill(); }
-  // carrot nose
-  g.fillStyle = '#ff8a1f';
-  g.beginPath(); g.moveTo(-r * .02 * dir, r * .02); g.lineTo(dir * r * .62, r * .1); g.lineTo(-r * .02 * dir, r * .17); g.closePath(); g.fill();
-  g.strokeStyle = 'rgba(160,70,0,.5)'; g.lineWidth = r * .03; g.beginPath(); g.moveTo(dir * r * .2, r * .06); g.lineTo(dir * r * .24, r * .13); g.moveTo(dir * r * .36, r * .08); g.lineTo(dir * r * .39, r * .13); g.stroke();
+  // carrot nose with a soft highlight
+  const ng = g.createLinearGradient(0, r * .02, 0, r * .18); ng.addColorStop(0, '#ffb05a'); ng.addColorStop(1, '#f06a10');
+  g.fillStyle = ng;
+  g.beginPath(); g.moveTo(-r * .03 * dir, r * .01); g.quadraticCurveTo(dir * r * .35, r * .04, dir * r * .64, r * .11); g.quadraticCurveTo(dir * r * .3, r * .16, -r * .03 * dir, r * .19); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(160,70,0,.5)'; g.lineWidth = r * .03; g.beginPath(); g.moveTo(dir * r * .2, r * .06); g.lineTo(dir * r * .24, r * .13); g.moveTo(dir * r * .38, r * .08); g.lineTo(dir * r * .41, r * .13); g.stroke();
   // mouth
   g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = r * .07;
-  if (expr === 1) { circ(g, 0, r * .45, r * .12); g.fill(); }
-  else if (expr === 2) { g.beginPath(); g.moveTo(-r * .2, r * .46); g.quadraticCurveTo(0, r * .36, r * .2, r * .46); g.stroke(); }
+  if (expr === 1) { g.beginPath(); g.ellipse(0, r * .47, r * .1, r * .14, 0, 0, TAU); g.fill(); }
+  else if (expr === 3 && face !== 3) {
+    // big open grin with a tongue
+    g.beginPath(); g.moveTo(-r * .3, r * .32); g.quadraticCurveTo(0, r * .36, r * .3, r * .32); g.quadraticCurveTo(r * .22, r * .66, 0, r * .66); g.quadraticCurveTo(-r * .22, r * .66, -r * .3, r * .32); g.closePath(); g.fill();
+    g.save(); g.clip(); g.fillStyle = '#ff6f8b'; g.beginPath(); g.ellipse(0, r * .66, r * .16, r * .1, 0, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.fillRect(-r * .2, r * .31, r * .4, r * .07); g.restore();
+  }
+  else if (expr === 2 || expr === 4) { g.beginPath(); g.moveTo(-r * .2, r * .48); g.bezierCurveTo(-r * .1, r * .38, r * .05, r * .54, r * .2, r * .44); g.stroke(); }
   else if (face === 3) {
-    // moustache
     g.fillStyle = '#3a2416'; g.beginPath(); g.moveTo(0, r * .26); g.bezierCurveTo(-r * .2, r * .18, -r * .42, r * .3, -r * .5, r * .2); g.bezierCurveTo(-r * .42, r * .44, -r * .14, r * .42, 0, r * .32);
     g.bezierCurveTo(r * .14, r * .42, r * .42, r * .44, r * .5, r * .2); g.bezierCurveTo(r * .42, r * .3, r * .2, r * .18, 0, r * .26); g.fill();
+  } else if (expr === 5) {
+    for (let i = 0; i < 4; i++) { circ(g, -r * .18 + i * r * .12 + dir * r * .03, r * .46 + (i === 0 || i === 3 ? -r * .02 : 0), r * .05); g.fill(); }
   } else {
     for (let i = 0; i < 5; i++) { const a = Math.PI * (.22 + i * .14); circ(g, Math.cos(a) * r * .38, Math.sin(a) * r * .38 + r * .08, r * .055); g.fill(); }
     if (face === 4) { g.fillStyle = '#ff6f8b'; rrect(g, dir * r * .02 - r * .09, r * .44, r * .18, r * .18, r * .09); g.fill(); }
@@ -714,7 +780,7 @@ function drawPortrait(cv, f, team) {
   headBall(g, x, y, r, f, 1, 0, 0, team);
   drawHat(g, x, y, r, f.hat, TEAM[team], 0);
 }
-function headBall(g, x, y, r, f, dir, expr, blink, team, splats) {
+function headBall(g, x, y, r, f, dir, expr, blink, team, splats, lx, ly) {
   const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r * 1.05);
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(.7, '#eef4ff'); gr.addColorStop(1, '#bccbea');
   g.fillStyle = gr; circ(g, x, y, r); g.fill();
@@ -727,7 +793,7 @@ function headBall(g, x, y, r, f, dir, expr, blink, team, splats) {
     g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = r * .1; circ(g, x, y, r * .94); g.stroke();
     // little carrot nose poking out of the photo
     g.fillStyle = '#ff8a1f'; g.beginPath(); g.moveTo(x + dir * r * .86, y + r * .02); g.lineTo(x + dir * r * 1.32, y + r * .1); g.lineTo(x + dir * r * .86, y + r * .2); g.closePath(); g.fill();
-  } else drawFace(g, x, y, r, f.face, dir, expr, blink);
+  } else drawFace(g, x, y, r, f.face, dir, expr, blink, lx, ly);
   if (splats) for (const s of splats) {
     const sx = x + Math.cos(s.a) * s.d * r, sy = y + Math.sin(s.a) * s.d * r;
     g.fillStyle = 'rgba(255,255,255,.96)'; circ(g, sx, sy, r * s.s); g.fill();
@@ -751,46 +817,144 @@ function smParts(p, G) {
     { x: p.x + p.dir * p.lean * 9 + (p.hitT > 0 ? Math.sin(p.hitT * 60) * 4 * p.hitT * 3 : 0), y: gy - (600 - SM.y2) * k, r: SM.r2 }
   ];
 }
+/* ---------- living snowmen: springs, glances, breath ---------- */
+function smAnim(p, t) {
+  let a = p._an;
+  if (!a || !(t >= a.t) || t - a.t > .6) a = p._an = { t, sq: 0, sv: 0, tl: 0, tv: 0, lx: (p.dir || 1) * .5, ly: 0, puffs: [], brT: .8 + Math.random() * 2, seed: Math.random() * 100 };
+  const dt = Math.min(.05, t - a.t); a.t = t;
+  const d = p.dir || 1, hitK = clamp((p.hitT || 0) / .45, 0, 1), thr = clamp((p.armT || 0) / .35, 0, 1);
+  // squash and stretch: a hit squashes, a throw stretches, then it jiggles back
+  const sqT = -.17 * hitK + (thr > 0 ? .09 * Math.sin(thr * Math.PI) : 0) - (p.duck || 0) * .02;
+  a.sv += ((sqT - a.sq) * 260 - a.sv * 13) * dt; a.sq += a.sv * dt;
+  // tilt: flinch away from a hit, lean into a throw, a slow idle sway
+  const tlT = (p.dead ? 0 : -d * .2 * hitK + d * .09 * Math.sin(thr * Math.PI) + Math.sin(t * 1.3 + a.seed) * .018 + (p.lean || 0) * d * .02);
+  a.tv += ((tlT - a.tl) * 170 - a.tv * 11) * dt; a.tl += a.tv * dt;
+  // where the eyes look: an incoming snowball, else the aim, else little glances
+  let tx = d * .55, ty = .05;
+  const G0 = typeof GM !== 'undefined' ? GM : null;
+  if (G0 && G0.balls && G0.players && G0.players.includes(p)) {
+    let best = null, bd = 1e9;
+    for (const b of G0.balls) { if (!b.alive || b.own === p.i) continue; const dd = Math.abs(b.x - p.x); if (dd < bd) { bd = dd; best = b; } }
+    if (best && bd < 700) { tx = clamp((best.x - p.x) / 160, -1, 1); ty = clamp((best.y - 430) / 160, -1, 1); }
+    else if (p.aiming) { tx = d; ty = -.5; }
+    else { const ph = Math.floor(t / 2.3 + a.seed), rr = mulberry((ph * 97) | 0)(); if (rr < .18) { tx = -d * .6; ty = -.2; } else if (rr < .32) { tx = d * .3; ty = -.8; } }
+  }
+  const lk = Math.min(1, dt * 12); a.lx = lerp(a.lx, tx, lk); a.ly = lerp(a.ly, ty, lk);
+  // frosty breath every few seconds
+  a.brT -= dt;
+  for (const q of a.puffs) q.age += dt;
+  a.puffs = a.puffs.filter(q => q.age < 1.5);
+  return a;
+}
+function snowSpark(g, x, y, s, al) {
+  g.globalAlpha = al; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * .22, y - s * .22); g.lineTo(x + s, y); g.lineTo(x + s * .22, y + s * .22); g.lineTo(x, y + s); g.lineTo(x - s * .22, y + s * .22); g.lineTo(x - s, y); g.lineTo(x - s * .22, y - s * .22); g.closePath(); g.fill();
+  g.globalAlpha = 1;
+}
+function ballDepth(g, x, y, r) {
+  // cool rim light underneath and a crisp edge, so the balls read as round snow
+  g.save();
+  g.strokeStyle = 'rgba(140,215,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r - 2, Math.PI * .15, Math.PI * .85); g.stroke();
+  g.strokeStyle = 'rgba(40,60,130,.32)'; g.lineWidth = 1.6; circ(g, x, y, r); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(x - r * .38, y - r * .45, r * .2, r * .11, -.6, 0, TAU); g.fill();
+  g.restore();
+}
+function mitten(g, x, y, vx, vy, team, s) {
+  g.save(); g.translate(x, y); g.rotate(Math.atan2(vy, vx)); g.scale(s, vx < 0 ? -s : s);
+  const c = TEAM[team] || TEAM[0], cd = TEAM_D[team] || TEAM_D[0];
+  g.fillStyle = cd; rrect(g, -9, -6, 7, 12, 3); g.fill(); // cuff
+  g.fillStyle = '#fff'; g.fillRect(-7.5, -6, 2, 12);
+  const mg = g.createRadialGradient(1, -3, 1, 3, 0, 10); mg.addColorStop(0, '#fff'); mg.addColorStop(.25, c); mg.addColorStop(1, cd);
+  g.fillStyle = mg; g.beginPath(); g.ellipse(3, 0, 8.5, 7.5, 0, 0, TAU); g.fill();
+  g.beginPath(); g.ellipse(1, -7, 3.2, 4.5, -.5, 0, TAU); g.fill(); // thumb
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 3); g.lineTo(7, 3); g.moveTo(-1, -1); g.lineTo(7, -1); g.stroke();
+  g.restore();
+}
+function twig(g, x0, y0, x1, y1, sag) {
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
+  g.lineCap = 'round';
+  g.strokeStyle = '#4a2c17'; g.lineWidth = 7; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke();
+  g.strokeStyle = '#8a5a34'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x0, y0 - 1.5); g.quadraticCurveTo(mx, my - 1.5, x1, y1 - 1.5); g.stroke();
+  // a little side twig
+  const kx = lerp(x0, x1, .55), ky = lerp(y0, y1, .55) + sag * .5;
+  g.strokeStyle = '#4a2c17'; g.lineWidth = 3.2; g.beginPath(); g.moveTo(kx, ky); g.lineTo(kx + (y0 - y1) * .18, ky - Math.abs(x1 - x0) * .2 - 6); g.stroke();
+}
 function drawSnowman(g, p, G, t) {
-  const [b0, b1, b2] = smParts(p, G);
-  const d = p.dir;
   if (p.dead) return drawWreck(g, p, G, t);
-  // shadow
-  g.fillStyle = 'rgba(20,40,110,.28)'; g.beginPath(); g.ellipse(p.x, G + 4, 58, 11, 0, 0, TAU); g.fill();
-  // back arm
-  g.strokeStyle = '#5b3a22'; g.lineWidth = 6; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(b1.x - d * 26, b1.y - 4); g.lineTo(b1.x - d * 58, b1.y - 30 + Math.sin(t * 3) * 3); g.lineTo(b1.x - d * 66, b1.y - 44); g.moveTo(b1.x - d * 58, b1.y - 30); g.lineTo(b1.x - d * 72, b1.y - 30); g.stroke();
-  bodyBall(g, b0.x, b0.y, b0.r, p.f.sk, t, 0);
-  bodyBall(g, b1.x, b1.y, b1.r, p.f.sk, t, 1);
-  // buttons
-  g.fillStyle = '#1b2036';
-  for (const [yy, rr] of [[b1.y - 8, 4.5], [b1.y + 10, 4.5], [b0.y - 14, 5], [b0.y + 6, 5]]) { circ(g, b1.x + d * 3, yy, rr); g.fill(); }
-  // scarf
-  const sc = TEAM[p.team];
-  const tail = -d, fl = Math.sin(t * 7 + p.team) * 5 + (p.windV || 0) * 10;
-  g.save(); g.beginPath(); rrect(g, b2.x - 30, b1.y - b1.r - 4, 60, 15, 7);
-  g.moveTo(b2.x + tail * 16, b1.y - b1.r + 6); g.lineTo(b2.x + tail * 38 + fl, b1.y - b1.r + 30); g.lineTo(b2.x + tail * 24 + fl * .6, b1.y - b1.r + 36); g.lineTo(b2.x + tail * 6, b1.y - b1.r + 9); g.closePath();
-  g.clip(); scarfFill(g, p.f.sc || 0, p.team, b2.x - 40, b1.y - b1.r - 6, 80, 46, t); g.restore();
-  // head
-  const expr = p.freezeT > 0 ? 4 : p.hitT > 0 ? 1 : p.happyT > 0 ? 3 : p.duck > .5 ? 2 : 0;
-  headBall(g, b2.x, b2.y, b2.r, p.f, d, expr, p.blink, p.team, p.splats);
-  drawHat(g, b2.x, b2.y, b2.r, p.f.hat, sc, t);
-  // throwing arm (front)
-  const ang = p.armA; // facing-relative: 0 forward, +down
+  const a = smAnim(p, t);
+  const [b0, b1, b2] = smParts(Object.assign({ lean: 0, duck: 0, hitT: 0 }, p), G);
+  const d = p.dir || 1, team = p.team || 0;
+  const happyK = clamp((p.happyT || 0) * 2, 0, 1);
+  const hop = p.freezeT > 0 ? 0 : happyK * Math.abs(Math.sin(t * 9)) * 12;
+  const br = Math.sin(t * 2.4 + a.seed);
+  const sy = 1 + a.sq + br * .016, sx = 1 - a.sq * .55 - br * .01;
+  // soft shadow that shrinks while hopping
+  const sh = g.createRadialGradient(p.x, G + 4, 4, p.x, G + 4, 62);
+  sh.addColorStop(0, 'rgba(15,30,100,.38)'); sh.addColorStop(1, 'rgba(15,30,100,0)');
+  g.save(); g.translate(p.x, G + 4); g.scale(1 - hop / 60, .2); g.fillStyle = sh; circ(g, 0, 0, 62); g.fill(); g.restore();
+  g.save();
+  g.translate(p.x, G - hop); g.rotate(a.tl); g.scale(sx, sy); g.translate(-p.x, -G);
+  // the head lags a touch behind the body, like real packed snow
+  const hx = b2.x - a.tv * 7, hy = b2.y + Math.abs(a.tv) * 2 + br * .6;
+  const thrK = clamp((p.armT || 0) / .35, 0, 1);
+  // back arm: balances during a throw, waves when happy, flails on a hit
+  const hitK = clamp((p.hitT || 0) / .45, 0, 1);
+  let bA = -.55 + Math.sin(t * 1.8 + a.seed) * .12;
+  if (thrK > 0) bA = -.2 + .5 * Math.sin(thrK * Math.PI);
+  if (happyK > 0) bA = lerp(bA, -1.35 + Math.sin(t * 13) * .35, happyK);
+  if (hitK > 0) bA = lerp(bA, -1.25 + Math.sin(t * 30) * .2, hitK);
+  const bsx = b1.x - d * 26, bsy = b1.y - 6, bhx = bsx - d * Math.cos(bA) * 46, bhy = bsy + Math.sin(bA) * 46;
+  twig(g, bsx, bsy, bhx, bhy, 5); mitten(g, bhx, bhy, bhx - bsx, bhy - bsy, team, .95);
+  // bodies
+  bodyBall(g, b0.x, b0.y, b0.r, p.f.sk, t, 0); ballDepth(g, b0.x, b0.y, b0.r);
+  g.fillStyle = 'rgba(40,60,140,.22)'; g.beginPath(); g.ellipse(b1.x, b0.y - b0.r + 6, b1.r * .85, 8, 0, 0, TAU); g.fill();
+  bodyBall(g, b1.x, b1.y, b1.r, p.f.sk, t, 1); ballDepth(g, b1.x, b1.y, b1.r);
+  // coal buttons with a glint
+  for (const [xx, yy, rr] of [[b1.x + d * 3, b1.y - 8, 4.5], [b1.x + d * 3, b1.y + 10, 4.5], [b0.x + d * 3, b0.y - 14, 5], [b0.x + d * 3, b0.y + 6, 5]]) { g.fillStyle = '#1b2036'; circ(g, xx, yy, rr); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; circ(g, xx - rr * .35, yy - rr * .35, rr * .3); g.fill(); }
+  // twinkling sparkles in the snow
+  for (let i = 0; i < 3; i++) { const k = Math.sin(t * 2.6 + i * 2.1 + a.seed); if (k > .55) { const bb = i ? b0 : b1; snowSpark(g, bb.x + Math.cos(i * 2.4 + a.seed) * bb.r * .55, bb.y + Math.sin(i * 1.7) * bb.r * .5, 5, (k - .55) * 2.2); } }
+  // scarf, its tail flutters in the wind
+  const tail = -d, fl = Math.sin(t * 7 + team) * 5 + (p.windV || 0) * 10 + a.tv * -12;
+  g.save(); g.beginPath(); rrect(g, hx - 30, b1.y - b1.r - 4, 60, 15, 7);
+  g.moveTo(hx + tail * 16, b1.y - b1.r + 6); g.lineTo(hx + tail * 38 + fl, b1.y - b1.r + 30); g.lineTo(hx + tail * 24 + fl * .6, b1.y - b1.r + 36); g.lineTo(hx + tail * 6, b1.y - b1.r + 9); g.closePath();
+  g.clip(); scarfFill(g, p.f.sc || 0, team, hx - 40, b1.y - b1.r - 6, 80, 46, t); g.restore();
+  // face
+  const expr = p.freezeT > 0 ? 4 : hitK > 0 ? 1 : happyK > 0 ? 3 : (p.duck || 0) > .5 ? 2 : (p.aiming || thrK > 0) ? 5 : (p.hp != null && p.hp < 30) ? 2 : 0;
+  headBall(g, hx, hy, b2.r, p.f, d, expr, p.blink, team, p.splats, a.lx, a.ly);
+  if (!p.f.img) ballDepth(g, hx, hy, b2.r);
+  drawHat(g, hx, hy, b2.r, p.f.hat, TEAM[team], t);
+  // throwing arm with a bend at the elbow
+  const ang = p.armA == null ? .6 : p.armA;
   const ax = b1.x + d * 22, ay = b1.y - 10;
-  const ex = ax + d * Math.cos(ang) * 44, ey = ay + Math.sin(ang) * 44;
-  g.strokeStyle = '#5b3a22'; g.lineWidth = 6;
-  g.beginPath(); g.moveTo(ax, ay); g.lineTo(ex, ey); g.stroke();
-  if (p.holding) ball(g, ex, ey, p.giant ? 16 : 9);
+  const ex = ax + d * Math.cos(ang) * 46, ey = ay + Math.sin(ang) * 46;
+  twig(g, ax, ay, ex, ey, 7 - thrK * 10);
+  if (p.holding) ball(g, ex + d * 4, ey - 5, p.giant ? 16 : 9);
+  mitten(g, ex, ey, ex - ax, ey - ay, team, 1);
+  if (p.holding && !p.giant) { g.fillStyle = 'rgba(255,255,255,.9)'; circ(g, ex + d * 5, ey - 8, 4); g.fill(); }
+  g.restore();
+  // frosty breath puffs from the mouth
+  if (a.brT <= 0 && !p.freezeT) { a.brT = 2.2 + Math.random() * 1.6; a.puffs.push({ x: hx + d * b2.r * .3, y: hy + b2.r * .45 - hop, age: 0, d }); }
+  for (const q of a.puffs) {
+    const k = q.age / 1.5, rr = 4 + k * 13;
+    g.globalAlpha = .32 * (1 - k) * Math.min(1, q.age * 6); g.fillStyle = '#eaf6ff';
+    circ(g, q.x + q.d * (8 + k * 30), q.y - k * 18, rr); g.fill(); circ(g, q.x + q.d * (14 + k * 38), q.y - k * 24 - 3, rr * .7); g.fill();
+  }
+  g.globalAlpha = 1;
+  // dizzy stars when almost out of snow
+  if (p.hp != null && p.hp > 0 && p.hp < 30 && !p.freezeT) {
+    g.fillStyle = '#ffcf3f';
+    for (let i = 0; i < 3; i++) { const an = t * 3.5 + i * TAU / 3; g.globalAlpha = .55 + .45 * Math.sin(an); star(g, hx + Math.cos(an) * 30, hy - b2.r - (p.f.hat ? 30 : 8) + Math.sin(an) * 7, 5); }
+    g.globalAlpha = 1;
+  }
   // gift held indicator
-  if (p.power) { drawGiftIcon(g, p.power, b2.x, b2.y - b2.r - (p.f.hat ? 62 : 34) + Math.sin(t * 4) * 3, 15, t); }
+  if (p.power) { drawGiftIcon(g, p.power, hx, b2.y - b2.r - (p.f.hat ? 62 : 34) + Math.sin(t * 4) * 3, 15, t); }
   // shield bubble
   if (p.shieldT > 0) {
-    const a = .35 + Math.sin(t * 6) * .08;
+    const al = .35 + Math.sin(t * 6) * .08;
     g.save(); g.globalAlpha = Math.min(1, p.shieldT * 2);
-    g.fillStyle = `rgba(255,207,63,${a * .5})`; g.strokeStyle = 'rgba(255,207,63,.9)'; g.lineWidth = 4;
-    g.beginPath(); g.ellipse(p.x + d * 8, (b0.y + b2.y) / 2 - 12, 74, 112 - p.duck * 40, 0, 0, TAU); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(255,61,85,.8)'; g.lineWidth = 5; g.beginPath(); g.moveTo(p.x + d * 8, b2.y - b2.r - 40 + p.duck * 30); g.lineTo(p.x + d * 8, b0.y + b0.r); g.stroke();
+    g.fillStyle = `rgba(255,207,63,${al * .5})`; g.strokeStyle = 'rgba(255,207,63,.9)'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(p.x + d * 8, (b0.y + b2.y) / 2 - 12, 74, 112 - (p.duck || 0) * 40, 0, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255,61,85,.8)'; g.lineWidth = 5; g.beginPath(); g.moveTo(p.x + d * 8, b2.y - b2.r - 40 + (p.duck || 0) * 30); g.lineTo(p.x + d * 8, b0.y + b0.r); g.stroke();
     g.restore();
   }
   if (p.freezeT > 0) {
@@ -801,6 +965,60 @@ function drawSnowman(g, p, G, t) {
     g.strokeStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.moveTo(p.x - 48, top + 20); g.lineTo(p.x - 52, top + 90); g.moveTo(p.x - 34, top + 16); g.lineTo(p.x - 37, top + 50); g.stroke();
     g.restore();
   }
+}
+
+/* ---------- a bullfinch on each snow wall: flies off when its wall is hit ---------- */
+function drawFinch(g, x, y, face, flap, peck, t) {
+  g.save(); g.translate(x, y); g.scale(face * 1.15, 1.15);
+  if (flap == null) { g.strokeStyle = '#3a2a20'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 0); g.lineTo(-2, 4); g.moveTo(2, 0); g.lineTo(2, 4); g.stroke(); }
+  g.fillStyle = '#23263a'; g.beginPath(); g.moveTo(-7, -4); g.lineTo(-17, -8); g.lineTo(-16, -1); g.closePath(); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-7, -3, 3, 2.4, 0, 0, TAU); g.fill();
+  g.fillStyle = '#8592ad'; g.beginPath(); g.ellipse(-1, -7, 9, 7, -.15, 0, TAU); g.fill();
+  const bg = g.createRadialGradient(3, -5, 1, 2, -4, 8); bg.addColorStop(0, '#ff8a6a'); bg.addColorStop(1, '#e8382c');
+  g.fillStyle = bg; g.beginPath(); g.ellipse(2.5, -4, 7, 6.2, 0, 0, TAU); g.fill();
+  const hx = 7, hy = -12 + peck * 4;
+  g.fillStyle = '#e8382c'; circ(g, hx, hy, 5); g.fill();
+  g.fillStyle = '#1b1d2c'; g.beginPath(); g.arc(hx, hy, 5.2, Math.PI * .95, Math.PI * 2.1); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(hx + 4, hy - 1); g.lineTo(hx + 8, hy + 1); g.lineTo(hx + 4, hy + 2.5); g.closePath(); g.fill();
+  g.fillStyle = '#fff'; circ(g, hx + 2, hy - 1.2, 1.1); g.fill();
+  if (flap == null) { g.fillStyle = '#23263a'; g.beginPath(); g.ellipse(-3, -7, 6.5, 3.6, -.25, 0, TAU); g.fill(); g.fillStyle = '#dfe6f5'; g.fillRect(-6, -7, 6, 1.4); }
+  else { const w = Math.sin(flap); g.fillStyle = '#23263a'; g.beginPath(); g.moveTo(-4, -8); g.quadraticCurveTo(-8, -8 - 16 * w, 4, -10 - 14 * w); g.quadraticCurveTo(2, -9, -4, -8); g.fill(); g.fillStyle = '#dfe6f5'; g.fillRect(-4, -9 - 8 * w, 6, 1.4); }
+  g.restore();
+}
+function drawBirds(g, walls, G, t, W) {
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i], side = i ? 1 : -1;
+    let b = w._bird;
+    if (!b || !(t >= b.lt) || t - b.lt > 1) b = w._bird = { st: wallTop(w.hp) > 30 ? 'sit' : 'away', ox: side * 14, x: w.x, y: 0, hp: w.hp, lt: t, hopT: 1 + Math.random() * 2, hop: 0, h0: 0, h1: 0, face: -side, peckT: 0, awayT: 4, ft: 0, vx: 0, vy: 0 };
+    const dt = Math.min(.05, t - b.lt); b.lt = t;
+    const topY = G - wallTop(w.hp) - 7;
+    if (b.st === 'sit') {
+      if (w.hp < b.hp - .5 || wallTop(w.hp) < 30) { b.st = 'fly'; b.vx = (Math.random() < .5 ? -1 : 1) * (170 + Math.random() * 80); b.vy = -230; b.face = Math.sign(b.vx); b.x = w.x + b.ox; b.y = topY; b.ft = 0; continue; }
+      b.hp = w.hp;
+      b.hopT -= dt; b.peckT = Math.max(0, b.peckT - dt);
+      if (b.hop > 0) { b.hop = Math.max(0, b.hop - dt * 3); b.ox = lerp(b.h1, b.h0, b.hop); }
+      else if (b.hopT <= 0) { b.hopT = 1.2 + Math.random() * 2.5; if (Math.random() < .55) { b.h0 = b.ox; b.h1 = clamp(b.ox + (Math.random() - .5) * 40, -26, 26); b.face = Math.sign(b.h1 - b.h0) || b.face; b.hop = 1; } else b.peckT = .35; }
+      const jump = b.hop > 0 ? Math.sin(b.hop * Math.PI) * 9 : 0;
+      drawFinch(g, w.x + b.ox, topY - jump, b.face, null, b.peckT > 0 ? Math.abs(Math.sin(b.peckT * 18)) : 0, t);
+    } else if (b.st === 'fly') {
+      b.ft += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 60 * dt;
+      drawFinch(g, b.x, b.y, b.face, b.ft * 34, 0, t);
+      if (b.y < -60 || b.x < -60 || b.x > W + 60) { b.st = 'away'; b.awayT = 6 + Math.random() * 4; }
+    } else if (b.st === 'away') {
+      b.awayT -= dt;
+      if (b.awayT <= 0 && wallTop(w.hp) > 30) { b.st = 'come'; b.ft = 0; b.sx = w.x + side * 380; b.sy = -40; b.ox = side * 12; b.face = -side; }
+    } else if (b.st === 'come') {
+      b.ft += dt * .7; const k = Math.min(1, b.ft), e = 1 - Math.pow(1 - k, 3);
+      const tx = w.x + b.ox, x = lerp(b.sx, tx, e), y = lerp(b.sy, topY, e) - Math.sin(k * Math.PI) * 40;
+      if (k >= 1) { b.st = 'sit'; b.hp = w.hp; b.hopT = 1; drawFinch(g, tx, topY, b.face, null, 0, t); }
+      else drawFinch(g, x, y, b.face, b.ft * 40, 0, t);
+    }
+  }
+}
+/* glints on the snow surface */
+const GLINTS = (() => { const r = mulberry(99), a = []; for (let i = 0; i < 34; i++) a.push({ x: r(), y: r(), p: r() * TAU, s: 2 + r() * 3 }); return a; })();
+function drawGlints(g, W, G, t) {
+  for (const q of GLINTS) { const k = Math.sin(t * 1.7 + q.p * 3); if (k > .6) snowSpark(g, q.x * W, G + 8 + q.y * 70, q.s, (k - .6) * 2.4); }
 }
 function drawWreck(g, p, G, t) {
   // fallen snowman: bottom ball stays, rest tumbles
@@ -1070,6 +1288,34 @@ function drawEmote(g, p, G, t) {
   g.restore();
 }
 
+/* ---------- speech bubbles: friendly laughs and teases over a snowman's head ---------- */
+function drawSay(g, p, G, W) {
+  const s = p.say; if (!s) return;
+  const age = s.max - s.life, inK = clamp(age / .18, 0, 1), outK = clamp(s.life / .3, 0, 1);
+  const sc = (inK < 1 ? .3 + .7 * inK + Math.sin(inK * Math.PI) * .18 : 1) * (.85 + .15 * outK);
+  const [, , b2] = smParts(Object.assign({ lean: 0, duck: 0, hitT: 0 }, p), G);
+  g.save();
+  g.font = '800 28px Rubik, "Arial Black", sans-serif';
+  const tw = Math.min(g.measureText(s.txt).width, 420), bw = tw + 36, bh = 52;
+  const ax = p.x + (p.dir || 1) * 18, ay = b2.y - b2.r - 44;
+  const bx = clamp(ax + (p.dir || 1) * 30, bw / 2 + 12, W - bw / 2 - 12), by = ay - 18 - bh / 2 + Math.sin(age * 9) * 1.5 - (p.emo ? 74 : 0);
+  g.globalAlpha = outK;
+  g.translate(bx, by + bh / 2); g.scale(sc, sc); g.rotate(Math.sin(age * 6) * .025); g.translate(-bx, -(by + bh / 2));
+  // shadow, bubble and tail
+  g.fillStyle = 'rgba(15,30,100,.28)'; rrect(g, bx - bw / 2 + 3, by - bh / 2 + 5, bw, bh, 22); g.fill();
+  const tx0 = clamp(ax, bx - bw / 2 + 24, bx + bw / 2 - 24);
+  g.beginPath(); rrect(g, bx - bw / 2, by - bh / 2, bw, bh, 22);
+  g.moveTo(tx0 - 11, by + bh / 2 - 2); g.lineTo(ax, ay + 4); g.lineTo(tx0 + 9, by + bh / 2 - 2); g.closePath();
+  const gr = g.createLinearGradient(0, by - bh / 2, 0, by + bh / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#e4f0ff');
+  g.fillStyle = gr; g.fill();
+  g.lineWidth = 3; g.strokeStyle = p.team ? '#ff5d8f' : '#2fa8ff'; g.stroke();
+  // the words, with a little giggle bounce
+  g.fillStyle = '#1b2b86'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const jig = Math.abs(Math.sin(age * 14)) * 2 * outK;
+  g.fillText(s.txt, bx, by + 1 - jig, 420);
+  g.restore();
+}
+
 /* ---------- sound: everything synthesized, nothing downloaded ---------- */
 const AU = {
   ctx: null, out: null, mus: null, on: true, music: true, musT: 0, step: 0, playing: false,
@@ -1119,24 +1365,34 @@ const AU = {
       case 'win': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, .35, 'triangle', .16, 0, this.ctx.currentTime + i * .13)); break;
       case 'click': this.tone(700, .05, 'triangle', .1); break;
       case 'whoosh': this.hiss(.7, 500, 2600, .16, 1.4, 0, 'bandpass'); break;
+      case 'laugh': [988, 880, 784].forEach((f, i) => this.tone(f, .07, 'triangle', .07, f * .9, this.ctx.currentTime + i * .1)); break;
       case 'emo': this.tone(880, .08, 'sine', .12, 1320); this.tone(1320, .1, 'sine', .08, 1760, this.ctx.currentTime + .07); break;
       case 'coin': this.tone(1568, .09, 'square', .06); this.tone(2093, .18, 'square', .06, 0, this.ctx.currentTime + .08); break;
       case 'boom': this.hiss(.5, 400, 60, .35, .5, 0, 'lowpass'); for (let i = 0; i < 5; i++) this.hiss(.08, 4000, 2000, .08, 2, this.ctx.currentTime + .15 + i * .05); break;
     }
   },
-  /* a short original jingle loop, 4 bars, scheduled ahead */
+  /* "Qorli Lazgi": an original 8-bar New Year loop with a doira-style beat, scheduled ahead */
   tick() {
     if (!this.ctx || !this.playing || !this.music || !this.on) return;
-    const c = this.ctx, spb = 60 / 132 / 2; // eighth notes
+    const c = this.ctx, spb = 60 / 120 / 2; // eighth notes at 120 bpm
     if (this.musT < c.currentTime) this.musT = c.currentTime + .05;
-    const mel = [76, 0, 79, 76, 74, 0, 72, 74, 76, 0, 76, 79, 81, 79, 76, 0, 77, 0, 81, 77, 76, 0, 74, 76, 74, 72, 71, 72, 74, 0, 0, 0];
-    const bas = [48, 55, 52, 55, 45, 52, 48, 52, 41, 48, 45, 48, 43, 50, 47, 50];
+    const mel = [76, 0, 77, 76, 74, 0, 72, 74,  76, 0, 0, 69, 72, 74, 76, 0,
+                 77, 0, 79, 77, 76, 0, 74, 72,  71, 72, 74, 71, 69, 0, 0, 0,
+                 81, 0, 80, 81, 79, 77, 76, 0,  77, 79, 77, 76, 74, 0, 72, 74,
+                 76, 0, 72, 0, 74, 0, 71, 0,    69, 0, 64, 0, 69, 0, 0, 0];
+    const bas = [45, 52, 45, 52, 45, 52, 45, 52, 38, 45, 38, 45, 40, 47, 40, 47,
+                 45, 52, 45, 52, 38, 45, 38, 45, 40, 47, 45, 52, 45, 52, 45, 45];
+    const dum = [1, 0, 0, 1, 0, 0, 1, 0], tak = [0, 0, 1, 0, 1, 0, 0, 1];
     while (this.musT < c.currentTime + .25) {
-      const s = this.step % 32, t = this.musT, hz = m => 440 * Math.pow(2, (m - 69) / 12);
-      if (mel[s]) { this.tone(hz(mel[s]), .32, 'triangle', .22, 0, t, this.mus); this.tone(hz(mel[s] + 12), .2, 'sine', .07, 0, t, this.mus); }
-      if (s % 2 === 0) this.tone(hz(bas[(s / 2) | 0]), .3, 'sine', .28, 0, t, this.mus);
-      if (s % 2 === 1) { const sb = c.createBufferSource(); sb.buffer = this.noise; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000; const g = c.createGain(); g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); sb.connect(hp); hp.connect(g); g.connect(this.mus); sb.start(t, Math.random()); sb.stop(t + .06); }
-      if (s % 8 === 0) { this.tone(2093, .5, 'sine', .05, 0, t, this.mus); this.tone(2637, .5, 'sine', .03, 0, t + .02, this.mus); }
+      const s = this.step % 64, b = s % 8, t = this.musT, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+      if (mel[s]) {
+        this.tone(hz(mel[s]), .3, 'triangle', .2, 0, t, this.mus);
+        this.tone(hz(mel[s] + 12), .18, 'sine', .06, 0, t + .01, this.mus);
+      }
+      if (s % 2 === 0) this.tone(hz(bas[s >> 1]), .34, 'sine', .26, 0, t, this.mus);
+      if (dum[b]) this.tone(110, .18, 'sine', .3, 55, t, this.mus);
+      if (tak[b]) { const sb = c.createBufferSource(); sb.buffer = this.noise; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 1.4; const g = c.createGain(); g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .07); sb.connect(bp); bp.connect(g); g.connect(this.mus); sb.start(t, Math.random()); sb.stop(t + .08); }
+      if (s % 16 === 0) { this.tone(1760, .6, 'sine', .045, 0, t, this.mus); this.tone(2637, .6, 'sine', .03, 0, t + .03, this.mus); }
       this.musT += spb; this.step++;
     }
   }
@@ -1293,6 +1549,15 @@ function puff(x, y, n, sp, col, big) {
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = sp * (.3 + Math.random()); GM.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - sp * .3, life: .5 + Math.random() * .5, max: 1, r: (big ? 5 : 2.5) + Math.random() * (big ? 7 : 4), c: col || '#fff', kind: 'snow' }); }
 }
 function popText(x, y, txt, c, size) { GM.pops.push({ x, y, txt, c: c || '#fff', life: 1.1, size: size || 38, vy: -60 }); }
+/* friendly banter: a speech bubble over a snowman's head */
+function say(p, key, k) {
+  if (!p || p.dead && key !== 'koLose') return;
+  const list = t(key); if (!Array.isArray(list) || !list.length) return;
+  let txt = list[(Math.random() * list.length) | 0];
+  if (p.say && p.say.txt === txt && list.length > 1) txt = list[(list.indexOf(txt) + 1) % list.length];
+  p.say = { txt, life: k || 1.7, max: k || 1.7 };
+}
+function sayLater(p, key, ms, k) { const g = GM; setTimeout(() => { if (GM === g) say(p, key, k); }, ms); }
 function confetti(x, y, n) {
   const cols = ['#ff3d55', '#ffcf3f', '#2fc4ff', '#29e0a6', '#ff8bd8', '#fff'];
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 150 + Math.random() * 380; GM.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, life: 1.6 + Math.random(), max: 2.6, r: 3 + Math.random() * 3, c: cols[i % cols.length], kind: 'conf', rot: Math.random() * TAU, vr: (Math.random() - .5) * 12 }); }
@@ -1305,7 +1570,7 @@ function applyHit(ball, p, part) {
   const head = part === 2;
   puff(ball.x, ball.y, ball.giant ? 30 : 16, ball.giant ? 340 : 230, '#fff', ball.giant);
   if (p.shieldT > 0) {
-    p.shieldT = 0; popText(p.x, 380, t('blocked'), '#ffcf3f', 36); AU.sfx('block'); confetti(ball.x, ball.y, 14);
+    p.shieldT = 0; popText(p.x, 380, t('blocked'), '#ffcf3f', 36); say(p, 'nope'); AU.sfx('block'); confetti(ball.x, ball.y, 14);
     if (!isRemoteVictim && g.mode === 'online') onLocalState();
     return;
   }
@@ -1320,6 +1585,9 @@ function applyHit(ball, p, part) {
   popText(ball.x, ball.y - 30, head ? t('head') : words[(Math.random() * words.length) | 0], head ? '#ffcf3f' : POPC[(Math.random() * POPC.length) | 0], head ? 46 : 38);
   g.shake = Math.max(g.shake, ball.giant ? 22 : head ? 14 : 8);
   p.hitT = .45; p.happyT = 0; g.players[ball.own].happyT = .9;
+  { const th = g.players[ball.own]; const fresh = !th.say || th.say.max - th.say.life > .7;
+    if (fresh || head || cb >= 3) { say(th, head ? 'laughHead' : cb >= 3 ? 'laughCombo' : 'laughs'); if (!g.demo) AU.sfx('laugh'); }
+    if (Math.random() < .45 && !p.say) sayLater(p, 'ouch', 420); }
   if (head && p.splats.length < 7) p.splats.push({ a: Math.random() * TAU, d: Math.random() * .7, s: .18 + Math.random() * .12 });
   if (isRemoteVictim) return; // their own device decides the damage
   p.hp = Math.max(0, p.hp - dmg);
@@ -1335,6 +1603,7 @@ function knockOut(p) {
   g.phase = 'ko'; g.phaseT = 2.6; g.slowT = Math.max(g.slowT, 1.1); g.ts = .22; g.zoom = 1.32; g.zx = p.x; g.zy = 470;
   if (!g.demo) { AU.sfx('ko'); buzz([60, 40, 80]); }
   puff(p.x, 470, 40, 360, '#fff', true);
+  { const w = g.players.find(x => x !== p); if (w && !w.dead) say(w, 'koWin', 2.4); sayLater(p, 'koLose', 700, 2); }
   if (g.koAt < 0 || g.koAt < g.rec0 + g.rec.length - 5) g.koAt = g.rec0 + g.rec.length;
   if (g.mode === 'online' && p.ctrl !== 'remote') onLocalState(true);
 }
@@ -1503,6 +1772,7 @@ function update(dtReal) {
   if (g.parts.length > 700) g.parts.splice(0, g.parts.length - 700);
   for (const p of g.pops) { p.life -= dtReal; p.y += p.vy * dtReal; p.vy *= .94; }
   g.pops = g.pops.filter(p => p.life > 0);
+  for (const p of g.players) if (p.say && (p.say.life -= dtReal) <= 0) p.say = null;
   if (!g.demo && (g.phase === 'play' || g.phase === 'ko')) recordFrame();
   if (typeof onTick === 'function') onTick(dtReal);
 }
@@ -1529,11 +1799,43 @@ function layout() {
     treeLights(W, GND);
   }
 }
+/* the sky above the arena on tall phone screens: stars, a slow aurora and drifting snow */
+const BAND = (() => { const r = mulberry(5), a = []; for (let i = 0; i < 70; i++) a.push({ x: r(), y: r(), s: .6 + r() * 1.6, p: r() * TAU, f: r() < .25 }); return a; })();
+function drawTopBand(c, V, tt) {
+  const h = V.oy + 2, w = V.cw;
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#03061c'); gr.addColorStop(1, '#060b2c');
+  c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.save(); c.globalAlpha = .16;
+  for (let k = 0; k < 2; k++) {
+    const ag = c.createLinearGradient(0, h * .15, 0, h * .85); ag.addColorStop(0, 'rgba(41,224,166,0)'); ag.addColorStop(.5, k ? 'rgba(196,107,255,1)' : 'rgba(41,224,166,1)'); ag.addColorStop(1, 'rgba(41,224,166,0)');
+    c.fillStyle = ag; c.beginPath();
+    for (let x = 0; x <= w; x += 20) c.lineTo(x, h * (.3 + k * .15) + Math.sin(x / 90 + tt * .3 + k * 2) * h * .08);
+    for (let x = w; x >= 0; x -= 20) c.lineTo(x, h * (.62 + k * .12) + Math.sin(x / 70 + tt * .25 + k) * h * .07);
+    c.fill();
+  }
+  c.restore();
+  for (const st of BAND) {
+    if (st.f) { const y = ((st.y * h + tt * (12 + st.s * 10)) % h), x = st.x * w + Math.sin(tt + st.p) * 8; c.globalAlpha = .55; c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, st.s * 1.3, 0, TAU); c.fill(); }
+    else { c.globalAlpha = .3 + .7 * Math.abs(Math.sin(tt * 1.2 + st.p)); c.fillStyle = '#fff'; c.fillRect(st.x * w, st.y * h * .95, st.s, st.s); }
+  }
+  c.globalAlpha = 1;
+}
+/* the snow below the arena on tall phone screens: soft drifts and glints */
+function drawLowBand(c, V, tt) {
+  const y0 = V.oy + H * V.s - 2, h = V.ch - y0, w = V.cw;
+  const gr = c.createLinearGradient(0, y0, 0, V.ch); gr.addColorStop(0, '#8ea4dd'); gr.addColorStop(1, '#6f86c8');
+  c.fillStyle = gr; c.fillRect(0, y0, w, h);
+  c.fillStyle = 'rgba(235,243,255,.35)';
+  for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(0, V.ch); for (let x = 0; x <= w; x += 16) c.lineTo(x, y0 + h * (.25 + k * .25) + Math.sin(x / (80 + k * 30) + k * 1.7) * 10); c.lineTo(w, V.ch); c.closePath(); c.fill(); }
+  for (const st of BAND) { const k = Math.sin(tt * 1.6 + st.p * 3); if (k > .5) snowSpark(c, st.x * w, y0 + st.y * h, 2 + st.s * 1.5, (k - .5) * 1.6); }
+}
 function render() {
   const g = GM, V = VIEW, W = V.W;
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   ctx.fillStyle = '#060b2c'; ctx.fillRect(0, 0, V.cw, V.oy + 2);
+  if (V.oy > 30) drawTopBand(ctx, V, performance.now() / 1000);
   ctx.fillStyle = '#8ea4dd'; ctx.fillRect(0, V.oy + H * V.s - 2, V.cw, V.ch);
+  if (V.ch - (V.oy + H * V.s) > 30) drawLowBand(ctx, V, performance.now() / 1000);
   if (V.ox > 0) { ctx.fillStyle = '#0b1238'; ctx.fillRect(0, 0, V.cw, V.ch); }
   let s = V.s, ox = V.ox, oy = V.oy;
   if (g && g.zoom > 1.001) { const z = g.zoom; ox = ox + (g.zx * s) * (1 - z) + (V.cw / 2 - (ox + g.zx * s)) * (z - 1) * .5; oy = oy + (g.zy * s) * (1 - z) * .9; s *= z; }
@@ -1551,10 +1853,13 @@ function render() {
   if (!g) { ctx.restore(); return; }
   // walls and fighters
   g.walls.forEach((w, i) => drawWall(ctx, w.x, GND, w.hp, 31 + i));
+  drawGlints(ctx, W, GND, tt);
+  drawBirds(ctx, g.walls, GND, g.t, W);
   // aim preview
   for (const p of g.players) if (p.aiming && !p.dead && p.ctrl !== 'bot' && p.ctrl !== 'remote' && !g.demo) drawAim(ctx, p);
   for (const p of g.players) if (p.qozonT > 0) drawQozon(ctx, qozonX(p), GND, g.t, Math.min(1, p.qozonT));
   for (const p of g.players) drawSnowman(ctx, p, GND, g.t);
+  if (g.phase !== 'replay') for (const p of g.players) if (p.say) drawSay(ctx, p, GND, W);
   for (const p of g.players) if (p.emo) drawEmote(ctx, p, GND, g.real);
   // gifts on balloons
   for (const q of g.gifts) {
@@ -2546,6 +2851,7 @@ function endMatch(g) {
   const pe = p => ({ n: p.bot ? '' : p.name, bot: p.bot ? p.lvl : -1 });
   const rec = { id: (g.cfg.online && g.cfg.online.mid) || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)), t: Date.now(), k: kind, a: pe(g.players[0]), b: pe(g.players[1]), w: w < 0 ? -1 : w, s: [g.wins[0], g.wins[1]] };
   if (w >= 0) { S.res.push(rec); if (S.res.length > 300) S.res.splice(0, S.res.length - 300); store.set('res', S.res); pushShared(); }
+  seen(1);
   showResult(g, rec);
 }
 function showResult(g, rec) {
@@ -2943,6 +3249,9 @@ setLang(S.lang);
 tgWire();
 requestAnimationFrame(frame);
 NET.config().then(() => { if (S.view === 'home') renderHome(); });
+/* lets the server know this player is around: for the owner's player count, and so nobody gets a reminder on a day they already played */
+function seen(played) { if (TG.on && TG.initData) NET.post('/api/seen', { played: played ? 1 : 0 }).catch(() => {}); }
+seen(0); setInterval(() => { if (!document.hidden) seen(0); }, 90000);
 loadCloud().then(() => { fixLook(); if (S.view === 'home') renderHome(); });
 if (!fromStart()) fromHash();
 /* automated tests only (open the page with ?sdtest=1) */

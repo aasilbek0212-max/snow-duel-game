@@ -55,6 +55,53 @@ const T = {
 };
 T.ru.l = 'Пор';
 T.ru.w = 'Поб';
+/* daily reminders, the on/off switch and the owner's numbers */
+Object.assign(T.uz, {
+  remDaily: (t, m, g) => `❄️ Bugungi qor sinovi tayyor!\n\n📅 ${t}\n✨ ${m}\n🎯 ${g}\n\nBir raund o‘ynab ko‘rasizmi?`,
+  remRival: n => `⚔️ ${n} bilan oxirgi jangingiz esingizdami? Qor to‘plari sovib qoldi. Revansh qilamizmi?`,
+  remItems: '🎩 Kiyimxonada Yangi yil qalpoqlari, sharflar va qor izlari sizni kutyapti. Bir raund o‘ynab, qor odamingizni bezating!',
+  remCount: n => `🎄 Yangi yilgacha ${n} kun qoldi! Bayramdan oldin qor jangiga bir chiqib keling.`,
+  remNewYear: '🎆 Yangi yil muborak! Bugun qor jangi uchun eng zo‘r kun.',
+  remFriend: '⚔️ Do‘stni chaqirish', remOff: '🔕 Eslatmalarni o‘chirish', remOn: '🔔 Eslatmalarni yoqish',
+  offDone: '🔕 Kunlik eslatmalar o‘chirildi. Qayta yoqish uchun /reminders deb yozing.',
+  onDone: '🔔 Kunlik eslatmalar yoqildi. Kuniga bir martadan ko‘p yozmayman. O‘chirish uchun /stop.',
+  needStart: 'Avval /start bosing, keyin eslatmalarni yoqa olaman.',
+  myId: id => `Sizning Telegram ID raqamingiz: ${id}`,
+  ownerOnly: 'Bu buyruq faqat o‘yin egasi uchun.',
+  stats: c => `📊 Snow Duel statistikasi\n\n👥 Jami o‘yinchilar: ${c.total}\n🟢 Bugun: ${c.today} (yangi: ${c.newToday}, o‘ynagan: ${c.playedToday})\n📅 Oxirgi 7 kun: ${c.week}\n🎮 Hozir o‘yinda: ${c.now}\n⚔️ Hozir jonli duellar: ${c.duels}\n🔔 Eslatma oladi: ${c.remind} · 🔕 o‘chirgan: ${c.off}\n💾 Saqlash: ${c.store === 'upstash' ? 'Upstash (doimiy)' : 'fayl (qayta ishga tushganda o‘chadi)'}`,
+  remTest: 'Sinov eslatmasi (faqat sizga):'
+});
+Object.assign(T.en, {
+  remDaily: (t, m, g) => `❄️ Today’s snow challenge is ready!\n\n📅 ${t}\n✨ ${m}\n🎯 ${g}\n\nUp for one round?`,
+  remRival: n => `⚔️ Remember your last fight with ${n}? The snowballs are getting cold. Rematch?`,
+  remItems: '🎩 New Year hats, scarves and snow trails are waiting in the wardrobe. Play a round and dress up your snowman!',
+  remCount: n => `🎄 ${n} days until New Year! Time for a snowball fight before the party.`,
+  remNewYear: '🎆 Happy New Year! Today is the best day for a snowball fight.',
+  remFriend: '⚔️ Challenge a friend', remOff: '🔕 Turn off reminders', remOn: '🔔 Turn on reminders',
+  offDone: '🔕 Daily reminders are off. Type /reminders to turn them back on.',
+  onDone: '🔔 Daily reminders are on. I write at most once a day. Type /stop to turn them off.',
+  needStart: 'Press /start first, then I can turn reminders on.',
+  myId: id => `Your Telegram ID is: ${id}`,
+  ownerOnly: 'This command is only for the game’s owner.',
+  stats: c => `📊 Snow Duel numbers\n\n👥 Players in total: ${c.total}\n🟢 Today: ${c.today} (new: ${c.newToday}, played: ${c.playedToday})\n📅 Last 7 days: ${c.week}\n🎮 In the game right now: ${c.now}\n⚔️ Live duels right now: ${c.duels}\n🔔 Get reminders: ${c.remind} · 🔕 turned off: ${c.off}\n💾 Saved in: ${c.store === 'upstash' ? 'Upstash (kept for good)' : 'a file (resets when the server restarts)'}`,
+  remTest: 'Test reminder (only to you):'
+});
+Object.assign(T.ru, {
+  remDaily: (t, m, g) => `❄️ Снежный вызов дня готов!\n\n📅 ${t}\n✨ ${m}\n🎯 ${g}\n\nСыграем раунд?`,
+  remRival: n => `⚔️ Помнишь последний бой с ${n}? Снежки остывают. Реванш?`,
+  remItems: '🎩 В гардеробе ждут новогодние шапки, шарфы и снежные следы. Сыграй раунд и наряди своего снеговика!',
+  remCount: n => `🎄 До Нового года ${n} дн.! Самое время для битвы снежками.`,
+  remNewYear: '🎆 С Новым годом! Сегодня лучший день для битвы снежками.',
+  remFriend: '⚔️ Вызвать друга', remOff: '🔕 Выключить напоминания', remOn: '🔔 Включить напоминания',
+  offDone: '🔕 Ежедневные напоминания выключены. Напиши /reminders, чтобы включить снова.',
+  onDone: '🔔 Ежедневные напоминания включены. Пишу не чаще раза в день. Выключить: /stop.',
+  needStart: 'Сначала нажми /start, потом я смогу включить напоминания.',
+  myId: id => `Твой Telegram ID: ${id}`,
+  ownerOnly: 'Эта команда только для владельца игры.',
+  stats: c => `📊 Статистика Snow Duel\n\n👥 Всего игроков: ${c.total}\n🟢 Сегодня: ${c.today} (новых: ${c.newToday}, сыграли: ${c.playedToday})\n📅 За 7 дней: ${c.week}\n🎮 Сейчас в игре: ${c.now}\n⚔️ Живых дуэлей сейчас: ${c.duels}\n🔔 Получают напоминания: ${c.remind} · 🔕 выключили: ${c.off}\n💾 Хранилище: ${c.store === 'upstash' ? 'Upstash (навсегда)' : 'файл (сбрасывается при перезапуске)'}`,
+  remTest: 'Тестовое напоминание (только тебе):'
+});
+for (const l of ['uz', 'en', 'ru']) T[l].help += { uz: '\n\n/stop: kunlik eslatmalarni o‘chirish\n/reminders: eslatmalarni yoqish', en: '\n\n/stop: turn off daily reminders\n/reminders: turn them back on', ru: '\n\n/stop: выключить напоминания\n/reminders: включить снова' }[l];
 function lang(code) { code = String(code || '').toLowerCase(); return code.startsWith('ru') || code === 'be' || code === 'kk' ? 'ru' : code.startsWith('en') ? 'en' : 'uz'; }
 function tx(l) { return T[l] || T.en; }
 module.exports = { T, lang, tx };
